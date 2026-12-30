@@ -72,7 +72,8 @@ final class Analyzer
         $graph->title = "Impact of $symbol";
         if ($coverage) {
             try {
-                $git = $this->git();
+                // The report has the lines of the class as they were committed.
+                $git = $this->project->git($info->file);
             } catch (\RuntimeException | \InvalidArgumentException) {
                 $git = new Git($this->project->root);
             }

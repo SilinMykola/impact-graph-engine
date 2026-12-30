@@ -360,13 +360,24 @@ final class OwnGitTest extends TestCase
         self::assertSame([[], []], $changedAfterRun(1, '2099-01-01'), 'Older than the run in any case');
     }
 
-    public function testTheTestsOfASymbolThatTheExtensionHasMoved(): void
+    /** The report has the lines before the change, so they come from the git of the class, wherever the user is. */
+    #[DataProvider('movedSymbols')]
+    public function testTheTestsOfASymbolThatHasMoved(string $start, string $file, string $symbol): void
     {
-        $this->write('shop/code/Acme/src/Service.php', str_replace("class Service\n", "// One\n// Two\n// Three\n// Four\n// Five\nclass Service\n",
-            (string)file_get_contents("$this->shop/code/Acme/src/Service.php")));
-        $graph = (new Analyzer(new FakeShop($this->shop, false), "$this->shop/code/Acme"))
-            ->symbol('Acme\Service::start', 1, $this->coverage('2099-01-01'));
-        self::assertSame(['starts'], array_column($graph->check['e2e']['tests'], 'title'));
+        $this->write("shop/$file", (string)preg_replace('/^class /m', "// One\n// Two\n// Three\n// Four\n// Five\nclass ",
+            (string)file_get_contents("$this->shop/$file")));
+        $graph = (new Analyzer(new FakeShop($this->shop, false), "$this->directory/$start"))->symbol($symbol, 1, $this->coverage('2099-01-01'));
+        self::assertSame([$symbol], $graph->check['e2e']['tests'][0]['methods'] ?? null);
+        self::assertTrue($graph->check['e2e']['tests'][0]['exact']);
+    }
+
+    /** @return array<string, array{string, string, string}> */
+    public static function movedSymbols(): array
+    {
+        $extension = ['code/Acme/src/Service.php', 'Acme\Service::start'];
+        $shop = ['src/Caller.php', 'Shop\Caller::run'];
+        return ['of the extension, from there' => ['shop/code/Acme', ...$extension], 'of the extension, from the shop' => ['shop', ...$extension],
+            'of the shop, from there' => ['shop', ...$shop], 'of the shop, from the extension' => ['shop/code/Acme', ...$shop]];
     }
 
     public function testTheTestsOfATemplateBehindALinkThatIsNotFollowed(): void
