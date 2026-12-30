@@ -1,0 +1,17 @@
+{
+    "name": "silin/impact-graph-engine",
+    "description": "The common part of silin/magento-impact-graph and silin/shopware-impact-graph. Install one of these tools, it brings the engine with it.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["static-analysis", "dependency-graph", "impact-analysis"],
+    "require": {
+        "php": ">=8.2",
+        "ext-json": "*",
+        "nikic/php-parser": "^5.3"
+    },
+    "require-dev": { "phpunit/phpunit": "^11.0" },
+    "autoload": { "psr-4": { "ImpactGraph\\": "src/" } },
+    "autoload-dev": { "psr-4": { "ImpactGraph\\Tests\\": "tests/" } },
+    "scripts": { "test": "phpunit --no-configuration --fail-on-warning --display-warnings tests" },
+    "config": { "sort-packages": true }
+}
