@@ -288,7 +288,7 @@ function drawNetwork() {
   resize(); fit(first ? 1 : .1); wake();
 }
 function tick() {
-  const { nodes } = view, middle = new Map(), charge = MODULE ? 1 : 2.4;
+  const { nodes } = view, middle = new Map(), charge = PROJECT ? 2.5 : MODULE ? 1 : 2.4, pull = PROJECT ? .14 : .07;
   heat += ((held ? .15 : 0) - heat) * .024;
   for (const n of nodes) { const m = middle.get(n.group) || [0, 0, 0]; m[0] += n.x; m[1] += n.y; m[2]++; middle.set(n.group, m); }
   for (const { a, b } of springs) {
@@ -298,8 +298,10 @@ function tick() {
   }
   for (let i = 0; i < nodes.length; i++) {
     const a = nodes[i], m = middle.get(a.group);
-    a.vx -= a.x * .045 * heat; a.vy -= a.y * .06 * heat;
-    if (MODULE) { a.vx += (m[0] / m[2] - a.x) * .07 * heat; a.vy += (m[1] / m[2] - a.y) * .07 * heat; }
+    // A module without links would drift far away, and the map would shrink to show it.
+    const lone = PROJECT && !a.links ? 2.2 : 1;
+    a.vx -= a.x * .045 * heat * lone; a.vy -= a.y * .06 * heat * lone;
+    if (MODULE) { a.vx += (m[0] / m[2] - a.x) * pull * heat; a.vy += (m[1] / m[2] - a.y) * pull * heat; }
     for (let j = i + 1; j < nodes.length; j++) {
       const b = nodes[j], dx = a.x - b.x || .1, dy = a.y - b.y || .1, d2 = dx * dx + dy * dy;
       if (d2 > 640000) continue;
