@@ -141,6 +141,71 @@ abstract class Project
         return str_starts_with($file, $root) ? substr($file, strlen($root)) : $file;
     }
 
+    /** The git repository that tracks a folder or a file of the project: that of the root, or of an extension that has its own. */
+    public function git(string $path): Git
+    {
+        $real = realpath(self::absolute($path)) ?: realpath($path);
+        if ($real === false) {
+            throw new \InvalidArgumentException("Not found: $path");
+        }
+        $folder = $this->tracked($real)
+            ?? throw new \RuntimeException("$path leads out of the project through a link that is not followed. Start in $this->root to compare the project.");
+        return new Git($folder, $this->relative("$folder/"));
+    }
+
+    /** @return list<string> extensions whose changes the git of the root does not have */
+    public function trackedApart(): array
+    {
+        $result = [];
+        foreach (glob("$this->root/{" . static::LINKS . '}', GLOB_BRACE | GLOB_ONLYDIR) ?: [] as $directory) {
+            $folder = $this->tracked((string)realpath($directory));
+            if ($folder !== null && $folder !== $this->root && self::repository($folder) !== null) {
+                $result[$folder] = rtrim($this->relative("$folder/"), '/');
+            }
+        }
+        if (!$result) {
+            return [];
+        }
+        try {
+            $files = explode("\0", (new Git($this->root))->run('ls-files', '-z', '--', ...array_values($result)));
+        } catch (\RuntimeException) {
+            $files = [];
+        }
+        // An extension can have files in both. For a submodule the root knows only the folder.
+        $result = array_filter($result, static fn($folder) => !array_filter($files, static fn($file) => str_starts_with($file, "$folder/")));
+        sort($result);
+        return $result;
+    }
+
+    /**
+     * Only the part of a repository that is in the project: the root, or a linked extension, can be a folder in a larger one.
+     *
+     * @return string|null null for a folder outside the project
+     */
+    private function tracked(string $real): ?string
+    {
+        foreach ([$this->root, ...array_keys($this->links())] as $part) {
+            if (str_starts_with("$real/", "$part/")) {
+                $repository = self::repository($real);
+                return $repository !== null && str_starts_with("$repository/", "$part/") ? $repository : $part;
+            }
+        }
+        return null;
+    }
+
+    /** The nearest folder at or above another one that is a git repository. A worktree and a submodule have a file ".git". */
+    private static function repository(string $directory): ?string
+    {
+        for ($d = $directory; ; $d = dirname($d)) {
+            if (is_file("$d/.git") || is_file("$d/.git/HEAD")) {
+                return $d;
+            }
+            if ($d === dirname($d)) {
+                return null;
+            }
+        }
+    }
+
     public static function isTest(string $file): bool
     {
         return (bool)preg_match('~(^|/)(dev/tests|tests?)/~i', $file);

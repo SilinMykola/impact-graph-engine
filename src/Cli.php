@@ -78,13 +78,14 @@ abstract class Cli
 
     protected function graph(string $root): Graph
     {
-        return $this->arguments[0] === 'diff' ? $this->diff($root, $this->arguments[1] ?? 'HEAD')
-            : $this->analyzer($root)->symbol($this->arguments[1], $this->depth(), $this->coverage());
+        return $this->arguments[0] === 'diff' ? $this->diff($root, $this->arguments[1] ?? 'HEAD', $this->options['path'])
+            : $this->analyzer($root, $this->options['path'])->symbol($this->arguments[1], $this->depth(), $this->coverage());
     }
 
-    protected function diff(string $root, string $base): Graph
+    /** @param string|null $start see Analyzer */
+    protected function diff(string $root, string $base, ?string $start = null): Graph
     {
-        return $this->analyzer($root)->diff($base, $this->depth(), $this->coverage());
+        return $this->analyzer($root, $start)->diff($base, $this->depth(), $this->coverage());
     }
 
     /** A more detailed graph for the network view of the page. */
@@ -98,9 +99,9 @@ abstract class Cli
         return (new TextRenderer())->render($graph);
     }
 
-    private function analyzer(string $root): Analyzer
+    private function analyzer(string $root, ?string $start): Analyzer
     {
-        return new Analyzer(new (static::PROJECT)($root, $this->useIndex));
+        return new Analyzer(new (static::PROJECT)($root, $this->useIndex), $start);
     }
 
     private function depth(): int

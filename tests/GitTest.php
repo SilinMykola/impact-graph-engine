@@ -4,11 +4,8 @@ declare(strict_types=1);
 namespace ImpactGraph\Tests;
 
 use ImpactGraph\Analyzer;
-use ImpactGraph\ClassRepository;
 use ImpactGraph\Git;
-use ImpactGraph\Graph;
 use ImpactGraph\Project;
-use ImpactGraph\Rules;
 use PHPUnit\Framework\TestCase;
 
 final class GitTest extends TestCase
@@ -37,6 +34,19 @@ final class GitTest extends TestCase
         $this->git('checkout', '-q', '--orphan', 'other');
         $this->git('commit', '-qm', 'Two', '--allow-empty');
         self::assertStringStartsWith('Git finds no common commit of base and HEAD.', $this->reason('base'));
+    }
+
+    public function testAMachineWithoutGit(): void
+    {
+        $this->git('init', '-q');
+        $path = getenv('PATH');
+        putenv("PATH=$this->root");
+        try {
+            self::assertSame('The program "git" was not found', $this->reason('HEAD'));
+            self::assertNull((new Git($this->root))->lastChange('HEAD', 'a.php'));
+        } finally {
+            putenv("PATH=$path");
+        }
     }
 
     public function testNewFilesThatGitDoesNotKnowAreNamed(): void
@@ -83,70 +93,6 @@ final class GitTest extends TestCase
 
     private function project(): Project
     {
-        return new class($this->root, false) extends Project {
-            public static function isRoot(string $directory): bool
-            {
-                return true;
-            }
-
-            public function files(): array
-            {
-                return [];
-            }
-
-            public function rules(ClassRepository $classes, Graph $graph, array $changes): Rules
-            {
-                return new class($this, $classes, $graph) extends Rules {
-                    public function attached(string $id, string $class, string $method): void
-                    {
-                    }
-
-                    public function spreadsTo(string $id, string $class, string $method, int $level): array
-                    {
-                        return [];
-                    }
-
-                    public function declaration(array $change): array
-                    {
-                        return [];
-                    }
-
-                    public function isCertain(?string $caller, string $receiver, string $target, string $method): bool
-                    {
-                        return true;
-                    }
-
-                    protected function entryPoints(string $class, string $method): array
-                    {
-                        return [];
-                    }
-
-                    protected function kind(string $class, string $method): string
-                    {
-                        return '';
-                    }
-
-                    public function errors(): array
-                    {
-                        return [];
-                    }
-                };
-            }
-
-            public function hasDeclarations(string $path): bool
-            {
-                return str_ends_with($path, '.xml');
-            }
-
-            public function declarations(string $path, string $content): array
-            {
-                return [];
-            }
-
-            public function testCommand(string $file): array
-            {
-                return ['', null];
-            }
-        };
+        return new FakeShop($this->root, false);
     }
 }
