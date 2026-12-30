@@ -163,10 +163,11 @@ final class EndToEndTests
     /** @return array{string, bool}|null see Git::lastChange() */
     private function lastChange(string $file): ?array
     {
-        if (str_starts_with($file, $this->git->prefix)) {
-            return $this->git->lastChange($this->commit ?? 'HEAD', $file);
+        $change = str_starts_with($file, $this->git->prefix) ? $this->git->lastChange($this->commit ?? 'HEAD', $file) : null;
+        if ($change !== null) {
+            return $change;
         }
-        // The change is in an extension with its own git. Another repository does not have that commit.
+        // The file is in another repository, that of the project or of an extension. It does not have the commit.
         try {
             return $this->project->git("{$this->project->root}/$file")->lastChange('HEAD', $file);
         } catch (\RuntimeException) {

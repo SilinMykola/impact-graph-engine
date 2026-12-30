@@ -309,6 +309,35 @@ final class OwnGitTest extends TestCase
         self::assertTrue($graph->nodes['Shop\Caller::run']['coverage']['changedAfterRun']);
     }
 
+    #[DataProvider('repositoriesOfTheExtension')]
+    public function testFromTheShopTheGitOfTheExtensionTellsWhatChangedAfterTheRun(bool $isLinked): void
+    {
+        $this->write('shop/src/Tool.php', "<?php\nnamespace Shop;\nclass Tool\n{\n    public function work()\n    {\n        return 1;\n    }\n}\n");
+        $this->commit('shop');
+        $this->write('shop/code/Acme/src/Service.php', str_replace('return 1', 'return (new \Shop\Tool())->work()',
+            (string)file_get_contents("$this->shop/code/Acme/src/Service.php")));
+        $this->commit('shop/code/Acme');
+        if ($isLinked) {
+            rename("$this->shop/code/Acme", "$this->directory/elsewhere");
+            symlink("$this->directory/elsewhere", "$this->shop/code/Acme");
+        }
+        $this->write('shop/src/Tool.php', str_replace('return 1', 'return 2', (string)file_get_contents("$this->shop/src/Tool.php")));
+        foreach (['2001-01-01' => ['code/Acme/src/Service.php'], '2099-01-01' => []] as $run => $changed) {
+            $shop = new Analyzer(new FakeShop($this->shop, false), $this->shop);
+            foreach ([$shop->diff('HEAD', 2, $this->coverage($run)), $shop->symbol('Shop\Tool::work', 2, $this->coverage($run))] as $graph) {
+                self::assertSame(['starts'], array_column($graph->check['e2e']['tests'], 'title'));
+                self::assertSame($changed, $graph->check['e2e']['changedAfterRun']);
+                self::assertSame((bool)$changed, $graph->nodes['Acme\Service::start']['coverage']['changedAfterRun']);
+            }
+        }
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function repositoriesOfTheExtension(): array
+    {
+        return ['in the shop' => [false], 'behind a link' => [true]];
+    }
+
     /** In a shallow clone the oldest commit seems to have written every file. */
     public function testAShallowCloneDoesNotTellWhatChangedAfterTheRun(): void
     {
