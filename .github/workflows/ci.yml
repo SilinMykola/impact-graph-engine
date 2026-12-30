@@ -21,13 +21,18 @@ jobs:
         with:
           persist-credentials: false
           path: engine
-      # It still contains the engine and both tools. Its engine is replaced with the one of this repository.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: SilinMykola/magento-impact-graph
           ref: develop
-          path: tools
+          path: magento
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: SilinMykola/shopware-impact-graph
+          ref: develop
+          path: shopware
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
@@ -38,13 +43,16 @@ jobs:
         working-directory: engine
       - run: composer test
         working-directory: engine
-      - name: Put this engine into the tools
+      - name: Connect the tools to this engine
         run: |
-          rm tools/src/*.php tools/resources/graph.html
-          cp engine/src/*.php tools/src/
-          cp engine/resources/graph.html tools/resources/
-      - run: composer install --no-interaction --no-progress --prefer-dist
-        working-directory: tools
-      - name: Tests of the Magento and the Shopware tool
+          for tool in magento shopware; do
+            composer config --working-dir=$tool repositories.engine '{"type": "path", "url": "../engine", "options": {"versions": {"silin/impact-graph-engine": "0.1.99"}}}'
+            composer install --working-dir=$tool --no-interaction --no-progress --prefer-dist
+          done
+      - name: Tests of the Magento tool
         run: composer test
-        working-directory: tools
+        working-directory: magento
+      - name: Tests of the Shopware tool
+        if: ${{ !cancelled() }}
+        run: composer test
+        working-directory: shopware
