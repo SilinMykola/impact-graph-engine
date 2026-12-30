@@ -14,7 +14,7 @@
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; }
 #mapFilters { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; } #mapFilters[hidden] { display: none; }
 header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
-h1 { font-size: 16px; margin: 0; } #counts { color: var(--muted); }
+h1 { font-size: 16px; margin: 0; min-width: 0; overflow-wrap: anywhere; } #counts { color: var(--muted); }
 label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 input[type=search] { font: inherit; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; min-width: 200px; }
 main { flex: 1; display: flex; min-height: 0; }
