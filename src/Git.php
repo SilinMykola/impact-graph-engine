@@ -16,7 +16,32 @@ final class Git
         if (str_starts_with($base, '-')) {
             throw new \InvalidArgumentException("Invalid base: $base");
         }
-        return trim($this->run('merge-base', $base, 'HEAD'));
+        try {
+            return trim($this->run('merge-base', $base, 'HEAD'));
+        } catch (\RuntimeException) {
+            throw new \RuntimeException(match (true) {
+                !$this->succeeds('rev-parse', '--git-dir') => "Not a git repository: $this->root",
+                !$this->succeeds('rev-parse', '--verify', 'HEAD^{commit}') => "The git repository has no commit yet: $this->root",
+                !$this->succeeds('rev-parse', '--verify', "$base^{commit}") => "Git does not know the branch or commit $base",
+                default => "Git finds no common commit of $base and HEAD. If this is a shallow clone, fetch more commits.",
+            });
+        }
+    }
+
+    /** @return list<string> files that are neither committed, nor added, nor ignored */
+    public function untracked(): array
+    {
+        return array_values(array_filter(explode("\0", $this->run('ls-files', '--others', '--exclude-standard', '-z')), 'strlen'));
+    }
+
+    private function succeeds(string ...$args): bool
+    {
+        try {
+            $this->run(...$args);
+            return true;
+        } catch (\RuntimeException) {
+            return false;
+        }
     }
 
     /**

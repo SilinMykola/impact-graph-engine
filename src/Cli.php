@@ -23,7 +23,7 @@ abstract class Cli
     {
         ini_set('memory_limit', '2G');
         ini_set('display_errors', 'stderr');
-        $this->options = ['path' => getcwd(), 'depth' => (string)Analyzer::DEFAULT_DEPTH, 'format' => 'text', 'output' => null,
+        $this->options = ['path' => Project::currentDirectory(), 'depth' => (string)Analyzer::DEFAULT_DEPTH, 'format' => 'text', 'output' => null,
             'editor' => 'phpstorm', 'editor-path' => null] + static::OPTIONS;
         foreach (array_slice($argv, 1) as $argument) {
             if (preg_match('/^--([\w-]+)=(.*)$/', $argument, $m) && array_key_exists($m[1], $this->options)) {
@@ -71,7 +71,7 @@ abstract class Cli
         };
         if ($this->options['output'] === null) {
             echo $result;
-        } elseif (file_put_contents($this->options['output'], $result) === false) {
+        } elseif (@file_put_contents($this->options['output'], $result) === false) {
             throw new \RuntimeException("Cannot write {$this->options['output']}");
         }
     }

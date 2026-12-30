@@ -12,6 +12,9 @@ final class Analyzer
     private const LIMITS = 'Static analysis: variable method names and event names '
         . 'built at runtime are not followed.';
 
+    /** Names of new files shown in a warning. */
+    private const NEW_FILES = 5;
+
     private readonly ClassRepository $classes;
     private Graph $graph;
 
@@ -28,6 +31,13 @@ final class Analyzer
         $changes = $detector->detect($commit);
         $graph = $this->analyze($changes, $depth, $detector->skipped);
         $graph->title = 'Changes since ' . substr($commit, 0, 10);
+        $new = array_values(array_filter($git->untracked(),
+            fn(string $path) => preg_match('/\.(php|phtml)$/', $path) || $this->project->hasDeclarations($path)));
+        if ($new) {
+            $more = count($new) - self::NEW_FILES;
+            array_unshift($graph->warnings, 'New files that git does not know yet are not in this report: '
+                . implode(', ', array_slice($new, 0, self::NEW_FILES)) . ($more > 0 ? " and $more more" : '') . '. Run "git add" to include them.');
+        }
         if ($coverage) {
             (new EndToEndTests($coverage, $this->classes, $this->project, $git, $detector->before, $commit))->addTo($graph);
         }
