@@ -10,13 +10,15 @@ Make a branch from `develop`, run `composer test` and open a pull request agains
 
 The engine must not name a class of Magento or Shopware. What only one platform has belongs into its tool.
 
-The tests for what the engine does are in the tools. The CI of a pull request runs them with the changed engine. To run them on your machine, put your engine into a clone of `magento-impact-graph`, which contains both tools until they are separate:
+The tests for what the engine does are in the tools. The CI of a pull request runs them with the changed engine. To run them on your machine, clone [magento-impact-graph](https://github.com/SilinMykola/magento-impact-graph) and [shopware-impact-graph](https://github.com/SilinMykola/shopware-impact-graph) next to this repository, and in each of them:
 
 ```bash
-cp src/*.php ../magento-impact-graph/src/
-cp resources/graph.html ../magento-impact-graph/resources/
-composer test --working-dir=../magento-impact-graph
+composer config repositories.engine '{"type": "path", "url": "../impact-graph-engine", "options": {"versions": {"silin/impact-graph-engine": "0.1.99"}}}'
+composer update
+composer test
 ```
+
+Do not commit this change of `composer.json`. `composer config --unset repositories.engine` and `composer update` take it back.
 
 If a tool fails, the change breaks it. Change it so that the tools still work, or release it as the next `0.x` and adapt the tools.
 
