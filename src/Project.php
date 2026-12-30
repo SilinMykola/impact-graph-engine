@@ -57,11 +57,18 @@ abstract class Project
         throw new \InvalidArgumentException('No ' . static::NAME . " project found at or above: $directory");
     }
 
+    /** The current directory as the shell names it: getcwd() has already followed the links. */
+    public static function currentDirectory(): string
+    {
+        $named = (string)getenv('PWD');
+        return str_starts_with($named, '/') && realpath($named) === realpath('.') ? $named : (string)getcwd();
+    }
+
     /** Like realpath(), but links stay as they are written. */
     private static function absolute(string $path): string
     {
         $parts = [];
-        foreach (explode('/', str_starts_with($path, '/') ? $path : getcwd() . "/$path") as $part) {
+        foreach (explode('/', str_starts_with($path, '/') ? $path : self::currentDirectory() . "/$path") as $part) {
             if ($part === '..') {
                 array_pop($parts);
             } elseif ($part !== '' && $part !== '.') {
