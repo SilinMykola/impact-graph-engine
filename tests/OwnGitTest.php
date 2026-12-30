@@ -208,7 +208,24 @@ final class OwnGitTest extends TestCase
         symlink("$this->directory/all", "$this->shop/code");
         self::assertSame("$this->directory/shop/code/Acme/src leads out of the project through a link that is not followed. "
             . "Start in $this->shop to compare the project.", $this->reason('shop/code/Acme/src'));
-        $this->diff('shop', 'HEAD', $this->coverage('2001-01-01'));
+        self::assertStringStartsWith('Changes since ', $this->diff('shop')->title);
+        // A symbol is not compared, it needs git only for uncommitted changes.
+        foreach (['shop/code/Acme/src', 'shop/code/Acne'] as $start) {
+            $graph = (new Analyzer(new FakeShop($this->shop, false), "$this->directory/$start"))->symbol('Shop\Caller::run', 1, $this->coverage('2099-01-01'));
+            self::assertSame(['starts'], array_column($graph->check['e2e']['tests'], 'title'));
+        }
+    }
+
+    public function testWithoutGitNoOtherFolderIsSuggested(): void
+    {
+        $path = getenv('PATH');
+        putenv("PATH=$this->directory");
+        try {
+            self::assertSame('The program "git" was not found', $this->reason('shop'));
+            self::assertSame('The program "git" was not found', $this->reason('shop/code/Acme'));
+        } finally {
+            putenv("PATH=$path");
+        }
     }
 
     public function testABranchThatOnlyTheExtensionHas(): void

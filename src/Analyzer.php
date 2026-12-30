@@ -35,7 +35,7 @@ final class Analyzer
         } catch (\RuntimeException $e) {
             $note ??= $git->prefix === '' ? null
                 : "Start in {$this->project->root} to compare the project and not " . rtrim($git->prefix, '/') . '.';
-            throw $note === null ? $e : new \RuntimeException($e->getMessage() . "\n$note");
+            throw $note === null || $e->getMessage() === Git::MISSING ? $e : new \RuntimeException($e->getMessage() . "\n$note");
         }
         $detector = new ChangeDetector($this->project, $this->classes, $git);
         $changes = $detector->detect($commit);
@@ -71,7 +71,11 @@ final class Analyzer
         $graph = $this->analyze($changes, $depth);
         $graph->title = "Impact of $symbol";
         if ($coverage) {
-            $git = $this->git();
+            try {
+                $git = $this->git();
+            } catch (\RuntimeException | \InvalidArgumentException) {
+                $git = new Git($this->project->root);
+            }
             $detector = new ChangeDetector($this->project, $this->classes, $git);
             $commit = null;
             try {

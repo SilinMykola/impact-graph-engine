@@ -6,7 +6,7 @@ namespace ImpactGraph;
 /** Access to git. The methods with a name only read; the command "pr" also writes, in its own copy. */
 final class Git
 {
-    private const MISSING = 'The program "git" was not found';
+    public const MISSING = 'The program "git" was not found';
 
     /** @param string $prefix place of the folder in the project, with a slash at the end; empty for the root. Paths go in and out with it. */
     public function __construct(private readonly string $root, public readonly string $prefix = '')
