@@ -18,7 +18,7 @@ composer install
 composer test
 ```
 
-Most tests of the engine are in the tools, because they run it on a small shop. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run them with a changed engine.
+Most tests of the engine are in the tools, because they run it on a small shop. [CONTRIBUTING.md](https://github.com/SilinMykola/impact-graph-engine/blob/develop/CONTRIBUTING.md) explains how to run them with a changed engine.
 
 ## Credits
 
