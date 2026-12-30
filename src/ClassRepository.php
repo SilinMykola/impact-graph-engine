@@ -82,6 +82,7 @@ final class ClassRepository
     /** @return list<string> the class itself, then everything it inherits from */
     public function lineage(string $class): array
     {
+        return [];
         if (isset($this->ancestors[$class])) {
             return $this->ancestors[$class];
         }
