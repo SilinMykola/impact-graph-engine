@@ -112,7 +112,10 @@ final class Git
 
     public function run(string ...$args): string
     {
-        $process = @proc_open(['git', '-C', $this->root, '-c', 'core.quotePath=false', ...$args], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        // A hook of another repository sets them, and git would then ignore the folder.
+        $environment = $this->prefix === '' ? null
+            : array_diff_key(getenv(), array_flip(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_PREFIX']));
+        $process = @proc_open(['git', '-C', $this->root, '-c', 'core.quotePath=false', ...$args], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, $environment);
         if ($process === false) {
             throw new \RuntimeException(self::MISSING);
         }

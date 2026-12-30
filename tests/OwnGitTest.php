@@ -245,6 +245,24 @@ final class OwnGitTest extends TestCase
         self::assertSame("Git does not know the branch or commit base\nStart in $this->shop to compare the project and not code/Acme.", $this->reason('shop/code/Acme', 'base'));
     }
 
+    /** Git names the repository of a hook to every program that the hook starts. */
+    public function testAHookOfTheShop(): void
+    {
+        $this->changeBoth();
+        $names = ['GIT_DIR' => "$this->shop/.git", 'GIT_WORK_TREE' => $this->shop, 'GIT_INDEX_FILE' => "$this->shop/.git/index"];
+        foreach ($names as $name => $value) {
+            putenv("$name=$value");
+        }
+        try {
+            $extension = $this->diff('shop/code/Acme/src');
+            $shop = $this->diff('shop');
+        } finally {
+            array_map(putenv(...), array_keys($names));
+        }
+        self::assertSame(['Acme\Service::start'], $this->changed($extension));
+        self::assertSame(['Shop\Caller::run'], $this->changed($shop));
+    }
+
     public function testTheShopItselfIsNotInGit(): void
     {
         exec('rm -rf ' . escapeshellarg("$this->shop/.git"));
