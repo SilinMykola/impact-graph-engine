@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: engine
+      # It still contains the engine and both tools. Its engine is replaced with the one of this repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: SilinMykola/magento-impact-graph
+          ref: develop
+          path: tools
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - run: composer validate --strict
+        working-directory: engine
+      - run: composer install --no-interaction --no-progress --prefer-dist
+        working-directory: engine
+      - run: composer test
+        working-directory: engine
+      - name: Put this engine into the tools
+        run: |
+          rm tools/src/*.php tools/resources/graph.html
+          cp engine/src/*.php tools/src/
+          cp engine/resources/graph.html tools/resources/
+      - run: composer install --no-interaction --no-progress --prefer-dist
+        working-directory: tools
+      - name: Tests of the Magento and the Shopware tool
+        run: composer test
+        working-directory: tools
