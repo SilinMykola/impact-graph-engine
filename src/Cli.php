@@ -30,18 +30,22 @@ abstract class Cli
                 $this->options[$m[1]] = $m[2];
             } elseif ($argument === '--no-index') {
                 $this->useIndex = false;
-            } elseif (str_starts_with($argument, '-')) {
+            } elseif (in_array($argument, ['-h', '--help'], true)) {
                 fwrite(STDERR, static::USAGE);
-                return in_array($argument, ['-h', '--help'], true) ? 0 : 2;
+                return 0;
+            } elseif (str_starts_with($argument, '-')) {
+                return $this->misuse("Unknown option, or a value is missing: $argument");
             } else {
                 $this->arguments[] = $argument;
             }
         }
-        if (!$this->isValid($this->arguments[0] ?? '') || !in_array($this->options['editor'], ['phpstorm', 'none'], true)
-            || !in_array($this->options['format'], ['text', 'json', 'html', 'markdown'], true)
-        ) {
-            fwrite(STDERR, static::USAGE);
-            return 2;
+        foreach (['editor' => 'phpstorm|none', 'format' => 'text|json|html|markdown', 'depth' => '\d+'] as $option => $values) {
+            if (!preg_match("/^($values)$/D", (string)$this->options[$option])) {
+                return $this->misuse("Wrong value: --$option={$this->options[$option]}");
+            }
+        }
+        if (!$this->isValid($this->arguments[0] ?? '')) {
+            return $this->misuse($this->arguments ? 'Unknown or incomplete command: ' . implode(' ', array_slice($argv, 1)) : '');
         }
         try {
             $this->execute();
@@ -50,6 +54,13 @@ abstract class Cli
             fwrite(STDERR, $e->getMessage() . "\n");
             return 1;
         }
+    }
+
+    /** The reason comes last: the help is long, and the terminal shows its end. */
+    private function misuse(string $reason): int
+    {
+        fwrite(STDERR, static::USAGE . ($reason === '' ? '' : "\n$reason\n"));
+        return 2;
     }
 
     /** Does the command exist, and does it have what it needs? */
