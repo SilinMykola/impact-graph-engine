@@ -170,8 +170,8 @@ final class EndToEndTests
         // The file is in another repository, that of the project or of an extension. It does not have the commit.
         try {
             return $this->project->git("{$this->project->root}/$file")->lastChange('HEAD', $file);
-        } catch (\RuntimeException) {
-            // The file is behind a link that is not followed.
+        } catch (\RuntimeException | \InvalidArgumentException) {
+            // The file is behind a link that is not followed, or it is gone.
             return null;
         }
     }

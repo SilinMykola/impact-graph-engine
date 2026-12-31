@@ -71,21 +71,26 @@ final class Analyzer
         $graph = $this->analyze($changes, $depth);
         $graph->title = "Impact of $symbol";
         if ($coverage) {
-            try {
-                // The report has the lines of the class as they were committed.
-                $git = $this->project->git($info->file);
-            } catch (\RuntimeException | \InvalidArgumentException) {
-                $git = new Git($this->project->root);
-            }
-            $detector = new ChangeDetector($this->project, $this->classes, $git);
+            $git = new Git($this->project->root);
             $commit = null;
-            try {
-                $commit = $git->mergeBase('HEAD');
-                $detector->detect($commit);
-            } catch (\RuntimeException) {
-                // Without git the current code is all there is.
+            $before = [];
+            // The report has the lines as they were committed. The class can be in another repository than the one where the user is,
+            // and its callers in either of them.
+            foreach ([$this->git(...), fn(): Git => $this->project->git($info->file)] as $find) {
+                try {
+                    $found = $find();
+                    if ($commit !== null && $found->prefix === $git->prefix) {
+                        continue;
+                    }
+                    [$git, $commit] = [$found, $found->mergeBase('HEAD')];
+                    $detector = new ChangeDetector($this->project, $this->classes, $git);
+                    $detector->detect($commit);
+                    $before = $detector->before + $before;
+                } catch (\RuntimeException | \InvalidArgumentException) {
+                    // Without git the current code is all there is.
+                }
             }
-            (new EndToEndTests($coverage, $this->classes, $this->project, $git, $detector->before, $commit))->addTo($graph);
+            (new EndToEndTests($coverage, $this->classes, $this->project, $git, $before, $commit))->addTo($graph);
         }
         return $graph;
     }
