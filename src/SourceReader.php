@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace ImpactGraph;
 
+use PhpParser\ErrorHandler\Collecting;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\NodeFinder;
@@ -63,11 +64,7 @@ final class SourceReader
      */
     public function templateTypes(string $code): array
     {
-        try {
-            $this->readImports($this->parser->parse($code) ?? []);
-        } catch (\PhpParser\Error) {
-            $this->readImports([]);
-        }
+        $this->readImports($this->parser->parse($code, new Collecting()) ?? []);
         preg_match_all('/@var\s+([\w\\\\]+)\s+\$(\w+)/', $code, $m, PREG_SET_ORDER);
         preg_match_all('/@var\s+\$(\w+)\s+([\w\\\\]+)/', $code, $reversed, PREG_SET_ORDER);
         return array_map($this->docClass(...), array_column($m, 1, 2) + array_column($reversed, 2, 1));
