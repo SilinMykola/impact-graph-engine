@@ -79,11 +79,18 @@ final class CallFinder
         }
     }
 
-    /** Templates only tell their types through "@var Class $variable" comments. */
+    /** Templates only tell their types through "@var Class $variable" or "@var $variable Class" comments. */
     private function inTemplate(string $code, string $file, array $byMethod, array &$calls, array &$unresolved): void
     {
         preg_match_all('/@var\s+\\\\?([\w\\\\]+)\s+\$(\w+)/', $code, $m, PREG_SET_ORDER);
-        $types = array_column($m, 1, 2);
+        preg_match_all('/@var\s+\$(\w+)\s+\\\\?([\w\\\\]+)/', $code, $reversed, PREG_SET_ORDER);
+        $types = array_column($m, 1, 2) + array_column($reversed, 2, 1);
+        preg_match_all('/^\s*use\s+\\\\?((?:\w+\\\\)*(\w+))(?:\s+as\s+(\w+))?\s*;/m', $code, $m, PREG_SET_ORDER);
+        $imported = [];
+        foreach ($m as $use) {
+            $imported[$use[3] ?? $use[2]] = $use[1];
+        }
+        $types = array_map(static fn(string $type) => $imported[$type] ?? $type, $types);
         foreach (explode("\n", $code) as $i => $line) {
             preg_match_all('/(\$\w+)?\s*->\s*(\w+)\s*\(/', $line, $found, PREG_SET_ORDER);
             foreach ($found as [, $variable, $name]) {
