@@ -4,7 +4,10 @@ declare(strict_types=1);
 namespace ImpactGraph\Tests;
 
 use ImpactGraph\Analyzer;
+use ImpactGraph\ClassRepository;
 use ImpactGraph\CoverageReport;
+use ImpactGraph\EndToEndTests;
+use ImpactGraph\Git;
 use ImpactGraph\Graph;
 use PHPUnit\Framework\Attributes\BeforeClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -309,6 +312,31 @@ final class OwnGitTest extends TestCase
         self::assertTrue($graph->nodes['Shop\Caller::run']['coverage']['changedAfterRun']);
     }
 
+    #[DataProvider('repositoriesOfTheExtension')]
+    public function testFromTheShopTheGitOfTheExtensionTellsWhatChangedAfterTheRun(bool $isLinked): void
+    {
+        $this->useAToolOfTheShop();
+        if ($isLinked) {
+            rename("$this->shop/code/Acme", "$this->directory/elsewhere");
+            symlink("$this->directory/elsewhere", "$this->shop/code/Acme");
+        }
+        $this->write('shop/src/Tool.php', str_replace('return 1', 'return 2', (string)file_get_contents("$this->shop/src/Tool.php")));
+        foreach (['2001-01-01' => ['code/Acme/src/Service.php'], '2099-01-01' => []] as $run => $changed) {
+            $shop = new Analyzer(new FakeShop($this->shop, false), $this->shop);
+            foreach ([$shop->diff('HEAD', 2, $this->coverage($run)), $shop->symbol('Shop\Tool::work', 2, $this->coverage($run))] as $graph) {
+                self::assertSame(['starts'], array_column($graph->check['e2e']['tests'], 'title'));
+                self::assertSame($changed, $graph->check['e2e']['changedAfterRun']);
+                self::assertSame((bool)$changed, $graph->nodes['Acme\Service::start']['coverage']['changedAfterRun']);
+            }
+        }
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function repositoriesOfTheExtension(): array
+    {
+        return ['in the shop' => [false], 'behind a link' => [true]];
+    }
+
     /** In a shallow clone the oldest commit seems to have written every file. */
     public function testAShallowCloneDoesNotTellWhatChangedAfterTheRun(): void
     {
@@ -331,13 +359,73 @@ final class OwnGitTest extends TestCase
         self::assertSame([[], []], $changedAfterRun(1, '2099-01-01'), 'Older than the run in any case');
     }
 
-    public function testTheTestsOfASymbolThatTheExtensionHasMoved(): void
+    /** The report has the lines before the change, so they come from the git of the class, wherever the user is. */
+    #[DataProvider('movedSymbols')]
+    public function testTheTestsOfASymbolThatHasMoved(string $start, string $file, string $symbol): void
     {
-        $this->write('shop/code/Acme/src/Service.php', str_replace("class Service\n", "// One\n// Two\n// Three\n// Four\n// Five\nclass Service\n",
-            (string)file_get_contents("$this->shop/code/Acme/src/Service.php")));
-        $graph = (new Analyzer(new FakeShop($this->shop, false), "$this->shop/code/Acme"))
-            ->symbol('Acme\Service::start', 1, $this->coverage('2099-01-01'));
+        $this->write("shop/$file", (string)preg_replace('/^class /m', "// One\n// Two\n// Three\n// Four\n// Five\nclass ",
+            (string)file_get_contents("$this->shop/$file")));
+        $graph = (new Analyzer(new FakeShop($this->shop, false), "$this->directory/$start"))->symbol($symbol, 1, $this->coverage('2099-01-01'));
+        self::assertSame([$symbol], $graph->check['e2e']['tests'][0]['methods'] ?? null);
+        self::assertTrue($graph->check['e2e']['tests'][0]['exact']);
+    }
+
+    /** @return array<string, array{string, string, string}> */
+    public static function movedSymbols(): array
+    {
+        $extension = ['code/Acme/src/Service.php', 'Acme\Service::start'];
+        $shop = ['src/Caller.php', 'Shop\Caller::run'];
+        return ['of the extension, from there' => ['shop/code/Acme', ...$extension], 'of the extension, from the shop' => ['shop', ...$extension],
+            'of the shop, from there' => ['shop', ...$shop], 'of the shop, from the extension' => ['shop/code/Acme', ...$shop]];
+    }
+
+    /** The caller is in the other repository, and its lines have moved too. */
+    #[DataProvider('starts')]
+    public function testTheTestsOfACallerThatHasMoved(string $start, string $symbol, string $caller, string $file): void
+    {
+        $this->useAToolOfTheShop();
+        $this->write("shop/$file", (string)preg_replace('/^class /m', "// One\n// Two\n// Three\n// Four\n// Five\nclass ",
+            (string)file_get_contents("$this->shop/$file")));
+        $graph = (new Analyzer(new FakeShop($this->shop, false), "$this->directory/$start"))->symbol($symbol, 1, $this->coverage('2099-01-01'));
+        self::assertSame(1, $graph->nodes[$caller]['coverage']['tests'] ?? null);
+    }
+
+    /** @return array<string, array{string, string, string, string}> */
+    public static function starts(): array
+    {
+        return ['from the shop' => ['shop', 'Acme\Service::start', 'Shop\Caller::run', 'src/Caller.php'],
+            'from the extension' => ['shop/code/Acme', 'Shop\Tool::work', 'Acme\Service::start', 'code/Acme/src/Service.php']];
+    }
+
+    /** The last commit of the shop for these files is the one that removed them. */
+    public function testTheShopTrackedTheExtensionBefore(): void
+    {
+        $this->useAToolOfTheShop();
+        rename("$this->shop/code/Acme/.git", "$this->directory/git");
+        $this->git('shop', 'add', '-f', 'code/Acme/src');
+        $this->git('shop', 'commit', '-qm', 'x');
+        rename("$this->directory/git", "$this->shop/code/Acme/.git");
+        $this->git('shop', 'rm', '-rq', '--cached', 'code/Acme/src');
+        putenv('GIT_COMMITTER_DATE=2010-01-01T00:00:00Z');
+        try {
+            $this->git('shop', 'commit', '-qm', 'x');
+        } finally {
+            putenv('GIT_COMMITTER_DATE');
+        }
+        $graph = (new Analyzer(new FakeShop($this->shop, false), $this->shop))->symbol('Shop\Tool::work', 1, $this->coverage('2020-01-01'));
+        self::assertTrue($graph->nodes['Acme\Service::start']['coverage']['changedAfterRun'] ?? null);
+    }
+
+    /** For example without the network in a clone that loads its objects only when it needs them. */
+    public function testAFileThatIsGoneAndThatGitCannotTellAbout(): void
+    {
+        $project = new FakeShop($this->shop, false);
+        $classes = new ClassRepository($project);
+        $graph = (new Analyzer($project, $this->shop))->symbol('Shop\Caller::run', 1);
+        $before = ['src/Gone.php' => ['path' => 'src/Gone.php', 'classes' => $classes->inFile("$this->shop/src/Caller.php")]];
+        (new EndToEndTests($this->coverage('2001-01-01', 'src/Gone.php'), $classes, $project, new Git($this->shop), $before, str_repeat('0', 40)))->addTo($graph);
         self::assertSame(['starts'], array_column($graph->check['e2e']['tests'], 'title'));
+        self::assertSame([], $graph->check['e2e']['changedAfterRun']);
     }
 
     public function testTheTestsOfATemplateBehindALinkThatIsNotFollowed(): void
@@ -388,6 +476,15 @@ final class OwnGitTest extends TestCase
         self::assertStringContainsString('# Changes in code/Acme since ', $report);
         self::assertStringContainsString('## Changed: Acme\Service::start', $report);
         self::assertStringNotContainsString('## Changed: Shop\Caller::run', $report);
+    }
+
+    private function useAToolOfTheShop(): void
+    {
+        $this->write('shop/src/Tool.php', "<?php\nnamespace Shop;\nclass Tool\n{\n    public function work()\n    {\n        return 1;\n    }\n}\n");
+        $this->commit('shop');
+        $this->write('shop/code/Acme/src/Service.php', str_replace('return 1', 'return (new \Shop\Tool())->work()',
+            (string)file_get_contents("$this->shop/code/Acme/src/Service.php")));
+        $this->commit('shop/code/Acme');
     }
 
     private function changeBoth(): void

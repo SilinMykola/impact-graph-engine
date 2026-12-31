@@ -92,14 +92,14 @@ final class Git
 
     /**
      * @return array{string, bool}|null date of the last commit that changed a file, and is it known: a shallow clone ends with a commit
-     *     that seems to have written every file; null if git does not know the file
+     *     that seems to have written every file; null if git does not know the file, or not any more
      */
     public function lastChange(string $commit, string $path): ?array
     {
         try {
-            $found = trim($this->run('log', '-1', '--format=%cI %P', $commit, '--', $this->own($path)));
+            [$found, $status] = explode("\n", $this->run('log', '-1', '--format=%cI %P', '--name-status', $commit, '--', $this->own($path)), 2) + ['', ''];
             [$date, $parents] = explode(' ', $found, 2) + [1 => ''];
-            return $date === '' ? null : [$date, $parents !== '' || $this->run('rev-parse', '--is-shallow-repository') !== "true\n"];
+            return $date === '' || str_starts_with(ltrim($status), "D\t") ? null : [$date, $parents !== '' || $this->run('rev-parse', '--is-shallow-repository') !== "true\n"];
         } catch (\RuntimeException) {
             return null;
         }
