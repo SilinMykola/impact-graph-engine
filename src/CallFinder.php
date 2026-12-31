@@ -7,6 +7,7 @@ namespace ImpactGraph;
 final class CallFinder
 {
     private readonly TypeResolver $types;
+    private readonly SourceReader $templates;
 
     public function __construct(
         private readonly Project $project,
@@ -14,6 +15,7 @@ final class CallFinder
         private readonly Rules $rules
     ) {
         $this->types = new TypeResolver($classes);
+        $this->templates = new SourceReader();
     }
 
     /**
@@ -79,11 +81,9 @@ final class CallFinder
         }
     }
 
-    /** Templates only tell their types through "@var Class $variable" comments. */
     private function inTemplate(string $code, string $file, array $byMethod, array &$calls, array &$unresolved): void
     {
-        preg_match_all('/@var\s+\\\\?([\w\\\\]+)\s+\$(\w+)/', $code, $m, PREG_SET_ORDER);
-        $types = array_column($m, 1, 2);
+        $types = $this->templates->templateTypes($code);
         foreach (explode("\n", $code) as $i => $line) {
             preg_match_all('/(\$\w+)?\s*->\s*(\w+)\s*\(/', $line, $found, PREG_SET_ORDER);
             foreach ($found as [, $variable, $name]) {
