@@ -56,6 +56,23 @@ final class SourceReader
         return $result;
     }
 
+    /**
+     * Templates only tell their types through "@var Class $variable" or "@var $variable Class" comments.
+     *
+     * @return array<string, string> variable => class
+     */
+    public function templateTypes(string $code): array
+    {
+        try {
+            $this->readImports($this->parser->parse($code) ?? []);
+        } catch (\PhpParser\Error) {
+            $this->readImports([]);
+        }
+        preg_match_all('/@var\s+([\w\\\\]+)\s+\$(\w+)/', $code, $m, PREG_SET_ORDER);
+        preg_match_all('/@var\s+\$(\w+)\s+([\w\\\\]+)/', $code, $reversed, PREG_SET_ORDER);
+        return array_map($this->docClass(...), array_column($m, 1, 2) + array_column($reversed, 2, 1));
+    }
+
     private function readClass(Node\Stmt\ClassLike $node, string $file): ClassInfo
     {
         $this->class = $node->namespacedName->toString();

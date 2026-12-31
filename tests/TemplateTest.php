@@ -46,6 +46,12 @@ final class TemplateTest extends TestCase
             'variable first' => ['/** @var $block \Shop\Price */', 1, 0],
             'imported class' => ["use Shop\\Price;\n/** @var Price \$block */", 1, 0],
             'imported with another name' => ["use Shop\\Price as Tag;\n/** @var \$block Tag */", 1, 0],
+            'imported in a group' => ["use Shop\\{Other, Price};\n/** @var Price \$block */", 1, 0],
+            'imported in a list' => ["use Shop\\Other, Shop\\Price;\n/** @var Price \$block */", 1, 0],
+            'imported in the middle of a line' => ['/* Price */ use Shop\Price; /** @var Price $block */', 1, 0],
+            'imported namespace' => ["use Shop as Catalog;\n/** @var Catalog\\Price \$block */", 1, 0],
+            'global class with the name of an import' => ["use Shop\\Price as Tag;\n/** @var \\Tag \$block */", 0, 0],
+            'template that cannot be parsed' => ['/** @var \Shop\Price $block */ if (', 1, 0],
             'another class' => ['/** @var $block \Shop\Other */', 0, 0],
             'no comment' => ['', 0, 1],
         ];
