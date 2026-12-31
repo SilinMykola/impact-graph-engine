@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 namespace ImpactGraph;
 
-use PhpParser\ErrorHandler\Collecting;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\NodeFinder;
@@ -64,10 +63,17 @@ final class SourceReader
      */
     public function templateTypes(string $code): array
     {
-        $this->readImports($this->parser->parse($code, new Collecting()) ?? []);
         preg_match_all('/@var\s+([\w\\\\]+)\s+\$(\w+)/', $code, $m, PREG_SET_ORDER);
-        preg_match_all('/@var\s+\$(\w+)\s+([\w\\\\]+)/', $code, $reversed, PREG_SET_ORDER);
-        return array_map($this->docClass(...), array_column($m, 1, 2) + array_column($reversed, 2, 1));
+        preg_match_all('/@var\h+\$(\w+)\h+([\w\\\\]+)(?![\w\\\\|])/', $code, $reversed, PREG_SET_ORDER);
+        $types = array_column($m, 1, 2) + array_column($reversed, 2, 1);
+        try {
+            $this->readImports($this->parser->parse($code) ?? []);
+        } catch (\PhpParser\Error) {
+            // Collecting the errors to go on after them can end in an endless loop. Without the imports a short name tells nothing.
+            $this->readImports([]);
+            $types = array_filter($types, static fn(string $type) => str_contains($type, '\\'));
+        }
+        return array_map($this->docClass(...), $types);
     }
 
     private function readClass(Node\Stmt\ClassLike $node, string $file): ClassInfo

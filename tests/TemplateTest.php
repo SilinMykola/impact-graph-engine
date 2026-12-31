@@ -51,8 +51,11 @@ final class TemplateTest extends TestCase
             'imported in the middle of a line' => ['/* Price */ use Shop\Price; /** @var Price $block */', 1, 0],
             'imported namespace' => ["use Shop as Catalog;\n/** @var Catalog\\Price \$block */", 1, 0],
             'global class with the name of an import' => ["use Shop\\Price as Tag;\n/** @var \\Tag \$block */", 0, 0],
-            'imported in a template with an error' => ['use Shop\Price; /** @var Price $block */ if (', 1, 0],
-            'template that cannot be parsed' => ['/** @var \Shop\Price $block */ if (', 1, 0],
+            'template with an error' => ['/** @var \Shop\Price $block */ if (', 1, 0],
+            'template with an error, the import is not known' => ['use Shop\Price; /** @var Price $block */ if (', 0, 1],
+            'error that php-parser cannot recover from' => ['/** @var \Shop\Price $block */ foreach ($a as new $b) {}', 1, 0],
+            'several types' => ['/** @var $block null|\Shop\Price */', 0, 1],
+            'comment without a type' => ["// @var \$block\necho 1;", 0, 1],
             'another class' => ['/** @var $block \Shop\Other */', 0, 0],
             'no comment' => ['', 0, 1],
         ];
