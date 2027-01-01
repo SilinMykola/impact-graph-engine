@@ -24,7 +24,9 @@ final class Git
         } catch (\RuntimeException) {
             throw new \RuntimeException(match (true) {
                 !$this->succeeds('--version') => self::MISSING,
-                !$this->succeeds('rev-parse', '--git-dir') => "Not a git repository: $this->root",
+                !$this->succeeds('rev-parse', '--git-dir') => $this->hasRepository()
+                    ? "Git does not open the repository of $this->root. Run \"git status\" there to see the reason: often the folder belongs to another user, for example in a container."
+                    : "Not a git repository: $this->root",
                 !$this->succeeds('rev-parse', '--verify', 'HEAD^{commit}') => "The git repository has no commit yet: $this->root",
                 !$this->succeeds('rev-parse', '--verify', "$base^{commit}") => "Git does not know the branch or commit $base",
                 default => "Git finds no common commit of $base and HEAD. If this is a shallow clone, fetch more commits.",
@@ -37,6 +39,16 @@ final class Git
     {
         $files = array_filter(explode("\0", $this->run('ls-files', '--others', '--exclude-standard', '-z')), 'strlen');
         return array_map(fn(string $file) => $this->prefix . $file, array_values($files));
+    }
+
+    private function hasRepository(): bool
+    {
+        for ($directory = $this->root; !file_exists("$directory/.git"); $directory = dirname($directory)) {
+            if ($directory === dirname($directory)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private function succeeds(string ...$args): bool
@@ -70,9 +82,10 @@ final class Git
                 } else {
                     $changes[$this->prefix . $m[2]] = ['old' => $old, 'hunks' => []];
                 }
-            } elseif ($key === null && preg_match('~^--- (?:a/(.*)|/dev/null)$~', $line, $m)) {
+            // Git ends a name that has a space with a tab.
+            } elseif ($key === null && preg_match('~^--- (?:a/(.*?)|/dev/null)\t?$~', $line, $m)) {
                 $old = isset($m[1]) ? $this->prefix . $m[1] : null;
-            } elseif ($key === null && preg_match('~^\+\+\+ (?:b/(.*)|/dev/null)$~', $line, $m)) {
+            } elseif ($key === null && preg_match('~^\+\+\+ (?:b/(.*?)|/dev/null)\t?$~', $line, $m)) {
                 $key = isset($m[1]) ? $this->prefix . $m[1] : $old;
                 $changes[$key] = ['old' => $old, 'hunks' => []];
             } elseif ($key !== null && preg_match('/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/', $line, $m)) {
