@@ -36,16 +36,11 @@ final class GitTest extends TestCase
         self::assertStringStartsWith('Git finds no common commit of base and HEAD.', $this->reason('base'));
     }
 
-    public function testARepositoryOfAnotherUser(): void
+    public function testARepositoryThatGitDoesNotOpen(): void
     {
-        $this->git('init', '-q');
-        $this->git('commit', '-qm', 'One', '--allow-empty');
-        putenv('GIT_TEST_ASSUME_DIFFERENT_OWNER=1');
-        try {
-            self::assertStringStartsWith("Git does not open the repository of $this->root. Run \"git status\" there", $this->reason('HEAD'));
-        } finally {
-            putenv('GIT_TEST_ASSUME_DIFFERENT_OWNER');
-        }
+        // The usual reason is another owner, but a machine can be set up to ignore it.
+        file_put_contents("$this->root/.git", 'gitdir: gone');
+        self::assertStringStartsWith("Git does not open the repository of $this->root. Run \"git status\" there", $this->reason('HEAD'));
     }
 
     public function testAChangedFileWithASpaceInItsName(): void
