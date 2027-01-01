@@ -36,6 +36,28 @@ final class GitTest extends TestCase
         self::assertStringStartsWith('Git finds no common commit of base and HEAD.', $this->reason('base'));
     }
 
+    public function testARepositoryThatGitDoesNotOpen(): void
+    {
+        // The usual reason is another owner, but a machine can be set up to ignore it.
+        file_put_contents("$this->root/.git", 'gitdir: gone');
+        self::assertStringStartsWith("Git does not open the repository of $this->root. Run \"git status\" there", $this->reason('HEAD'));
+    }
+
+    public function testAChangedFileWithASpaceInItsName(): void
+    {
+        $this->git('init', '-q');
+        file_put_contents("$this->root/a b.phtml", "1\n");
+        file_put_contents("$this->root/old file.php", "1\n");
+        $this->git('add', '.');
+        $this->git('commit', '-qm', 'One');
+        file_put_contents("$this->root/a b.phtml", "2\n");
+        unlink("$this->root/old file.php");
+        self::assertSame([
+            'a b.phtml' => ['old' => 'a b.phtml', 'hunks' => [[1, 1, 1, 1]]],
+            'old file.php' => ['old' => 'old file.php', 'hunks' => [[1, 1, 0, 0]]],
+        ], (new Git($this->root))->changes('HEAD'));
+    }
+
     public function testAMachineWithoutGit(): void
     {
         $this->git('init', '-q');

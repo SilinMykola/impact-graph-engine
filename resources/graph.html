@@ -93,6 +93,7 @@ function draw() {
   for (let grew = true; grew;) { grew = false; for (const e of links) if (seen.has(e.from) && !seen.has(e.to)) { seen.add(e.to); grew = true; } }
   const nodes = [...allowed.values()].filter(n => seen.has(n.id)), edges = links.filter(e => seen.has(e.from));
   view = PROJECT ? projectView() : { nodes, edges };
+  if (!G.nodes.length) network = false;
   $('canvas').hidden = network; $('net').toggleAttribute('hidden', !network);
   const starts = nodes.filter(n => !n.level).length, last = Math.max(0, ...nodes.map(n => n.level));
   $('counts').textContent = PROJECT ? `${view.nodes.length} of ${G.nodes.length} modules, ${view.edges.length} links` : MODULE && network ? `${nodes.length} dots, ${edges.length} links` : MODULE ? `${starts} starts, ${nodes.filter(n => n.level && n.level < last).length} boxes in the module, ${edges.length} links` : `${starts} changed, ${nodes.filter(n => n.level && n.kind !== 'test').length} affected, ${nodes.filter(n => n.kind === 'test').length} tests`;
@@ -118,6 +119,7 @@ function projectView() {
 
 function drawSteps() {
   const { nodes, edges } = view, columns = [];
+  if (!G.nodes.length) { stage.textContent = PROJECT || MODULE ? 'Nothing was found.' : 'No changed methods, templates or XML declarations were found.'; stage.style.cssText = 'padding:24px'; return; }
   nodes.forEach(n => (columns[n.level] ||= []).push(n));
   // Use a narrow window better before it has to scroll.
   const room = ($('canvas').clientWidth - LEFT * 2) / columns.length;
