@@ -17,6 +17,7 @@ final class EndToEndTests
     private array $used = [];
     /** @var array<string, bool> file => changed after the run */
     private array $changedAfterRun = [];
+    private bool $historyIsMissing = false;
 
     /**
      * The report knows line numbers, so methods are looked up as they were before the change.
@@ -84,6 +85,10 @@ final class EndToEndTests
             $counts = $place ? $this->report->counts(...$place) : null;
             $graph->nodes[$id]['coverage'] = $counts ? $counts + ['changedAfterRun' => $this->changedAfterRun($place[0])] : null;
         }
+        if ($this->historyIsMissing) {
+            $graph->warnings[] = 'This clone is shallow: git cannot tell whether the code changed after the run of the E2E tests. '
+                . '"git fetch --unshallow" loads the history.';
+        }
     }
 
     /** @param array{string, int, int}|null $place */
@@ -146,7 +151,28 @@ final class EndToEndTests
     /** The line numbers of such a file in the report may be wrong. */
     private function changedAfterRun(string $file): bool
     {
-        return $this->changedAfterRun[$file] ??= $this->report->has($file)
-            && strtotime($this->git->lastChange($this->commit ?? 'HEAD', $file) ?? '@0') > strtotime($this->report->startedAt);
+        if (!isset($this->changedAfterRun[$file])) {
+            [$date, $isKnown] = ($this->report->has($file) ? $this->lastChange($file) : null) ?? ['@0', true];
+            $isLater = strtotime($date) > strtotime($this->report->startedAt);
+            $this->changedAfterRun[$file] = $isLater && $isKnown;
+            $this->historyIsMissing = $this->historyIsMissing || $isLater && !$isKnown;
+        }
+        return $this->changedAfterRun[$file];
+    }
+
+    /** @return array{string, bool}|null see Git::lastChange() */
+    private function lastChange(string $file): ?array
+    {
+        $change = str_starts_with($file, $this->git->prefix) ? $this->git->lastChange($this->commit ?? 'HEAD', $file) : null;
+        if ($change !== null) {
+            return $change;
+        }
+        // The file is in another repository, that of the project or of an extension. It does not have the commit.
+        try {
+            return $this->project->git("{$this->project->root}/$file")->lastChange('HEAD', $file);
+        } catch (\RuntimeException | \InvalidArgumentException) {
+            // The file is behind a link that is not followed, or it is gone.
+            return null;
+        }
     }
 }

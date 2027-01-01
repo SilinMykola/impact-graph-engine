@@ -12,31 +12,43 @@ final class Analyzer
     private const LIMITS = 'Static analysis: variable method names and event names '
         . 'built at runtime are not followed.';
 
-    /** Names of new files shown in a warning. */
-    private const NEW_FILES = 5;
+    /** Names of files or folders shown in a warning. */
+    private const NAMES = 5;
 
     private readonly ClassRepository $classes;
     private Graph $graph;
 
-    public function __construct(private readonly Project $project)
+    /** @param string|null $start where the user is: changes are read from the git repository that is the nearest to it; null for that of the root */
+    public function __construct(private readonly Project $project, private readonly ?string $start = null)
     {
         $this->classes = new ClassRepository($project);
     }
 
     public function diff(string $base, int $depth = self::DEFAULT_DEPTH, ?CoverageReport $coverage = null): Graph
     {
-        $git = new Git($this->project->root);
-        $commit = $git->mergeBase($base);
+        $git = $this->git();
+        $apart = $this->start !== null && $git->prefix === '' ? $this->project->trackedApart() : [];
+        $note = $apart ? 'Git tracks these folders apart from the project, their changes are not in this report: '
+            . self::names($apart) . '. Start in one of them to see its changes.' : null;
+        try {
+            $commit = $git->mergeBase($base);
+        } catch (\RuntimeException $e) {
+            $note ??= $git->prefix === '' ? null
+                : "Start in {$this->project->root} to compare the project and not " . rtrim($git->prefix, '/') . '.';
+            throw $note === null || $e->getMessage() === Git::MISSING ? $e : new \RuntimeException($e->getMessage() . "\n$note");
+        }
         $detector = new ChangeDetector($this->project, $this->classes, $git);
         $changes = $detector->detect($commit);
         $graph = $this->analyze($changes, $depth, $detector->skipped);
-        $graph->title = 'Changes since ' . substr($commit, 0, 10);
+        $graph->title = 'Changes ' . ($git->prefix === '' ? '' : 'in ' . rtrim($git->prefix, '/') . ' ') . 'since ' . substr($commit, 0, 10);
+        if ($note !== null) {
+            array_unshift($graph->warnings, $note);
+        }
         $new = array_values(array_filter($git->untracked(),
             fn(string $path) => preg_match('/\.(php|phtml)$/', $path) || $this->project->hasDeclarations($path)));
         if ($new) {
-            $more = count($new) - self::NEW_FILES;
             array_unshift($graph->warnings, 'New files that git does not know yet are not in this report: '
-                . implode(', ', array_slice($new, 0, self::NEW_FILES)) . ($more > 0 ? " and $more more" : '') . '. Run "git add" to include them.');
+                . self::names($new) . '. Run "git add" to include them.');
         }
         if ($coverage) {
             (new EndToEndTests($coverage, $this->classes, $this->project, $git, $detector->before, $commit))->addTo($graph);
@@ -60,17 +72,39 @@ final class Analyzer
         $graph->title = "Impact of $symbol";
         if ($coverage) {
             $git = new Git($this->project->root);
-            $detector = new ChangeDetector($this->project, $this->classes, $git);
             $commit = null;
-            try {
-                $commit = $git->mergeBase('HEAD');
-                $detector->detect($commit);
-            } catch (\RuntimeException) {
-                // Without git the current code is all there is.
+            $before = [];
+            // The report has the lines as they were committed. The class can be in another repository than the one where the user is,
+            // and its callers in either of them.
+            foreach ([$this->git(...), fn(): Git => $this->project->git($info->file)] as $find) {
+                try {
+                    $found = $find();
+                    if ($commit !== null && $found->prefix === $git->prefix) {
+                        continue;
+                    }
+                    [$git, $commit] = [$found, $found->mergeBase('HEAD')];
+                    $detector = new ChangeDetector($this->project, $this->classes, $git);
+                    $detector->detect($commit);
+                    $before = $detector->before + $before;
+                } catch (\RuntimeException | \InvalidArgumentException) {
+                    // Without git the current code is all there is.
+                }
             }
-            (new EndToEndTests($coverage, $this->classes, $this->project, $git, $detector->before, $commit))->addTo($graph);
+            (new EndToEndTests($coverage, $this->classes, $this->project, $git, $before, $commit))->addTo($graph);
         }
         return $graph;
+    }
+
+    private function git(): Git
+    {
+        return $this->start === null ? new Git($this->project->root) : $this->project->git($this->start);
+    }
+
+    /** @param list<string> $names */
+    private static function names(array $names): string
+    {
+        $more = count($names) - self::NAMES;
+        return implode(', ', array_slice($names, 0, self::NAMES)) . ($more > 0 ? " and $more more" : '');
     }
 
     private function analyze(array $changes, int $depth, array $skipped = []): Graph

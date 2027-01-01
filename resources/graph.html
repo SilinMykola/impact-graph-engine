@@ -14,7 +14,7 @@
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; }
 #mapFilters { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; } #mapFilters[hidden] { display: none; }
 header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
-h1 { font-size: 16px; margin: 0; } #counts { color: var(--muted); }
+h1 { font-size: 16px; margin: 0; min-width: 0; overflow-wrap: anywhere; } #counts { color: var(--muted); }
 label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 input[type=search] { font: inherit; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; min-width: 200px; }
 main { flex: 1; display: flex; min-height: 0; }
@@ -93,6 +93,7 @@ function draw() {
   for (let grew = true; grew;) { grew = false; for (const e of links) if (seen.has(e.from) && !seen.has(e.to)) { seen.add(e.to); grew = true; } }
   const nodes = [...allowed.values()].filter(n => seen.has(n.id)), edges = links.filter(e => seen.has(e.from));
   view = PROJECT ? projectView() : { nodes, edges };
+  if (!G.nodes.length) network = false;
   $('canvas').hidden = network; $('net').toggleAttribute('hidden', !network);
   const starts = nodes.filter(n => !n.level).length, last = Math.max(0, ...nodes.map(n => n.level));
   $('counts').textContent = PROJECT ? `${view.nodes.length} of ${G.nodes.length} modules, ${view.edges.length} links` : MODULE && network ? `${nodes.length} dots, ${edges.length} links` : MODULE ? `${starts} starts, ${nodes.filter(n => n.level && n.level < last).length} boxes in the module, ${edges.length} links` : `${starts} changed, ${nodes.filter(n => n.level && n.kind !== 'test').length} affected, ${nodes.filter(n => n.kind === 'test').length} tests`;
@@ -118,6 +119,7 @@ function projectView() {
 
 function drawSteps() {
   const { nodes, edges } = view, columns = [];
+  if (!G.nodes.length) { stage.textContent = PROJECT || MODULE ? 'Nothing was found.' : 'No changed methods, templates or XML declarations were found.'; stage.style.cssText = 'padding:24px'; return; }
   nodes.forEach(n => (columns[n.level] ||= []).push(n));
   // Use a narrow window better before it has to scroll.
   const room = ($('canvas').clientWidth - LEFT * 2) / columns.length;
@@ -288,7 +290,7 @@ function drawNetwork() {
   resize(); fit(first ? 1 : .1); wake();
 }
 function tick() {
-  const { nodes } = view, middle = new Map(), charge = MODULE ? 1 : 2.4;
+  const { nodes } = view, middle = new Map(), charge = PROJECT ? 2.5 : MODULE ? 1 : 2.4, pull = PROJECT ? .14 : .07;
   heat += ((held ? .15 : 0) - heat) * .024;
   for (const n of nodes) { const m = middle.get(n.group) || [0, 0, 0]; m[0] += n.x; m[1] += n.y; m[2]++; middle.set(n.group, m); }
   for (const { a, b } of springs) {
@@ -298,8 +300,10 @@ function tick() {
   }
   for (let i = 0; i < nodes.length; i++) {
     const a = nodes[i], m = middle.get(a.group);
-    a.vx -= a.x * .045 * heat; a.vy -= a.y * .06 * heat;
-    if (MODULE) { a.vx += (m[0] / m[2] - a.x) * .07 * heat; a.vy += (m[1] / m[2] - a.y) * .07 * heat; }
+    // A module without links would drift far away, and the map would shrink to show it.
+    const lone = PROJECT && !a.links ? 2.2 : 1;
+    a.vx -= a.x * .045 * heat * lone; a.vy -= a.y * .06 * heat * lone;
+    if (MODULE) { a.vx += (m[0] / m[2] - a.x) * pull * heat; a.vy += (m[1] / m[2] - a.y) * pull * heat; }
     for (let j = i + 1; j < nodes.length; j++) {
       const b = nodes[j], dx = a.x - b.x || .1, dy = a.y - b.y || .1, d2 = dx * dx + dy * dy;
       if (d2 > 640000) continue;
@@ -395,7 +399,7 @@ function overview() {
   const legend = MODULE ? [['changed', 'Route, cron job, command'], ['event', 'Event or observer'], ['plugin', 'Plugin or its target'], ['test', 'Layout, UI component, XML'], ['interface', 'Interface, virtual type, another module'], ['method', 'Class']] : [['changed', 'Changed code'], ['method', 'Method'], ['plugin', 'Plugin or decorator'], ['event', 'Event or observer'], ['interface', 'Interface or template'], ['test', 'Test']];
   const colors = byCoverage ? Object.values(COVERAGE).map(([text, c]) => [c, text]) : legend.map(([c, text]) => [`var(--${c})`, text]);
   $('info').replaceChildren(...(focus ? [backButton()] : []), ...(network && MODULE ? [el('h2', { textContent: 'Groups' }), groupLegend()] : []), ...check(), ...conflicts(PROJECT && !$('core').checked ? G.conflicts.filter(c => [c.winner, ...c.others].some(p => !p.module.startsWith('Magento_'))) : G.conflicts), ...section('Order of several plugins', data().pluginOrder.map(o => el('li', {}, view.nodes.some(n => n.id === o.node) && o.node !== o.method ? `${o.method.split('::')[1]}() of ` : '', go(o.node)))), el('h2', { textContent: 'How to read this' }),
-    ...(PROJECT ? [el('div', { textContent: 'Every dot is a module. An arrow goes to the module that it uses, changes by a plugin or a preference, or observes. A red line: the code uses a module that composer.json does not name. White rings: modules that are not from Magento. At first you see these and what they touch; turn on Magento core to see everything.' })] : []),
+    ...(PROJECT ? [el('div', { textContent: 'Every dot is a module. An arrow goes to the module that it uses, changes by a plugin or a preference, or observes. A red line: the code uses a module that composer.json does not name. A dot with a ring: a module that is not from Magento. At first you see these and what they touch; turn on Magento core to see everything.' })] : []),
     el('div', { textContent: network ? 'Bigger dots have more links. Point at a dot to see its neighbours, select it to see its path. Drag a dot and its neighbours follow. Select a group in the list to hide it.' : MODULE ? 'On the left is everything that makes Magento run the module. Its classes follow in the order they are reached. On the right are the modules it needs and the events it dispatches. Select a box to see its path.' : 'The change is on the left. Its effects spread to the right. Select a box to see its path. Dashed lines are possible, not certain.' }),
     el('div', { textContent: `${network ? 'Drag the background to move, scroll to zoom. ' : ''}${G.editorRoot ? 'Double-click to open the file in PhpStorm.' : ''}` }),
     network ? (MODULE ? '' : groupLegend()) : el('ul', { className: 'legend' }, ...colors.map(([c, t]) => { const i = el('i'); i.style.cssText = `--c:${c}`; return el('li', {}, i, t); })),
